@@ -8,6 +8,8 @@
 
 package org.telegram.messenger;
 
+import org.telegram.ui.xenogram.XenogramOffline;
+
 import org.telegram.messenger.simbinding.SimBindController;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
@@ -14312,6 +14314,10 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void performLogout(int type) {
+        if (XenogramOffline.isOfflineAccount(currentAccount)) {
+            XenogramOffline.setOfflineAccount(currentAccount, false);
+            type = 0;
+        }
         if (type == 1) {
             GramWalletStorage.wipeForUser(ApplicationLoader.applicationContext, currentAccount, getUserConfig().getClientUserId());
             unregistedPush();
