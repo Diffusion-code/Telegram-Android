@@ -25,6 +25,11 @@ on:
         required: false
         default: false
         type: boolean
+      rebuild_native:
+        description: 'Force rebuilding native .so libraries even if cached'
+        required: false
+        default: false
+        type: boolean
   push:
     branches:
       - master
@@ -155,8 +160,17 @@ jobs:
             gradle-v2-arm64-
             gradle-arm64-
 
+      - name: Restore prelinked native .so cache
+        id: native-so-cache
+        if: ${{ github.event.inputs.rebuild_native != 'true' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ github.workspace }}/.xenogram-prebuilt-so
+          key: native-so-v1-arm64-${{ hashFiles('TMessagesProj/jni/**', 'TMessagesProj/build.gradle', 'TMessagesProj_App/build.gradle') }}
+
       - name: Restore ccache
         id: ccache-restore
+        if: ${{ steps.native-so-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.CCACHE_DIR }}
@@ -234,11 +248,12 @@ jobs:
       - name: Patch CI workspace for single-ABI arm64-v8a + ccache + LTO
         env:
           INPUT_LTO: ${{ github.event.inputs.lto_mode || 'thin' }}
+          NATIVE_CACHE_HIT: ${{ steps.native-so-cache.outputs.cache-hit }}
           TG_APP_ID: ${{ secrets.TG_APP_ID }}
           TG_APP_HASH: ${{ secrets.TG_APP_HASH }}
         run: |
           python3 - <<'PY'
-          import os, pathlib, re
+          import os, pathlib, re, shutil
 
           def patch_file(path_str, fn, required=False):
               p = pathlib.Path(path_str)
@@ -336,6 +351,55 @@ jobs:
                   s = re.sub(r'(public\s+static\s+String\s+APP_HASH\s*=\s*)"[^"]*"(\s*;)', rf'\g<1>"{app_hash}"\g<2>', s)
                   return s
               patch_file("TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java", inject_keys)
+
+          # 6. If exact prelinked arm64-v8a .so cache hit, skip CMake/ThinLTO entirely!
+          def strip_external_native_build(text):
+              out = []
+              i = 0
+              pat = re.compile(r'\bexternalNativeBuild\s*\{')
+              while i < len(text):
+                  m = pat.search(text, i)
+                  if not m:
+                      out.append(text[i:])
+                      break
+                  out.append(text[i:m.start()])
+                  depth = 0
+                  j = m.end() - 1
+                  while j < len(text):
+                      ch = text[j]
+                      if ch == '{':
+                          depth += 1
+                      elif ch == '}':
+                          depth -= 1
+                          if depth == 0:
+                              j += 1
+                              break
+                      j += 1
+                  i = j
+              return "".join(out)
+
+          so_dir = pathlib.Path(".xenogram-prebuilt-so/arm64-v8a")
+          so_tm = so_dir / "libtmessages.49.so"
+          so_tw = so_dir / "libtwidget.so"
+          native_hit = os.environ.get("NATIVE_CACHE_HIT", "") == "true"
+          if native_hit and so_tm.exists() and so_tw.exists():
+              dst = pathlib.Path("TMessagesProj/src/main/jniLibs/arm64-v8a")
+              dst.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(so_tm, dst / so_tm.name)
+              shutil.copy2(so_tw, dst / so_tw.name)
+              for gp in (
+                  "TMessagesProj/build.gradle",
+                  "TMessagesProj_App/build.gradle",
+                  "TMessagesProj_AppStandalone/build.gradle",
+              ):
+                  patch_file(gp, strip_external_native_build)
+              with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as ef:
+                  ef.write("NATIVE_PREBUILT_USED=true\n")
+              print("[FAST] Using cached prelinked arm64-v8a .so files; CMake/ThinLTO skipped!")
+          else:
+              with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as ef:
+                  ef.write("NATIVE_PREBUILT_USED=false\n")
+              print("[INFO] Prelinked .so cache miss; running CMake with ccache.")
           PY
 
       - name: Reset ccache stats
@@ -456,12 +520,45 @@ jobs:
           df -h || true
 
       - name: Save ccache (always, even if build failed or cancelled)
-        if: always()
+        if: always() && env.NATIVE_PREBUILT_USED != 'true'
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-arm64-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Stage prelinked native .so files for fast Java-only rebuilds
+        id: stage-native-so
+        if: success() && env.NATIVE_PREBUILT_USED != 'true'
+        run: |
+          set -e
+          mkdir -p "$GITHUB_WORKSPACE/.xenogram-prebuilt-so/arm64-v8a"
+          for SO_NAME in libtmessages.49.so libtwidget.so; do
+            FOUND=$(find TMessagesProj_App/build/intermediates/merged_native_libs TMessagesProj/build/intermediates/cxx -path '*arm64-v8a*' -name "$SO_NAME" -type f 2>/dev/null | head -n 1 || true)
+            if [ -z "$FOUND" ]; then
+              FOUND=$(find TMessagesProj TMessagesProj_App -path '*arm64-v8a*' -name "$SO_NAME" -type f 2>/dev/null | head -n 1 || true)
+            fi
+            if [ -n "$FOUND" ]; then
+              echo "[STAGE] $FOUND -> .xenogram-prebuilt-so/arm64-v8a/$SO_NAME"
+              cp -f "$FOUND" "$GITHUB_WORKSPACE/.xenogram-prebuilt-so/arm64-v8a/$SO_NAME"
+            else
+              echo "[WARN] Could not locate $SO_NAME"
+            fi
+          done
+          ls -lh "$GITHUB_WORKSPACE/.xenogram-prebuilt-so/arm64-v8a"
+          if [ -f "$GITHUB_WORKSPACE/.xenogram-prebuilt-so/arm64-v8a/libtmessages.49.so" ] && [ -f "$GITHUB_WORKSPACE/.xenogram-prebuilt-so/arm64-v8a/libtwidget.so" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Save prelinked native .so cache
+        if: success() && env.NATIVE_PREBUILT_USED != 'true' && steps.stage-native-so.outputs.ready == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/.xenogram-prebuilt-so
+          key: native-so-v1-arm64-${{ hashFiles('TMessagesProj/jni/**', 'TMessagesProj/build.gradle', 'TMessagesProj_App/build.gradle') }}
 
       - name: Save Gradle cache (ok)
         if: success() && steps.gradle-cache.outputs.cache-hit != 'true'
@@ -487,7 +584,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: telegram-arm64-debug-${{ github.run_number }}
+          name: xenogram-arm64-debug-${{ github.run_number }}
           path: |
             TMessagesProj_App/build/outputs/apk/**/*.apk
             TMessagesProj_AppStandalone/build/outputs/apk/**/*.apk
