@@ -8,7 +8,7 @@
 
 package org.telegram.ui;
 
-import org.telegram.ui.xenogram.XenogramSavedMessagesActivity;
+import org.telegram.ui.xenogram.XenogramOffline;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
@@ -196,6 +196,11 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                 y -= dp(30);
                 x = (getMeasuredWidth() - switchLanguageTextView.getMeasuredWidth()) / 2;
                 switchLanguageTextView.layout(x, y - switchLanguageTextView.getMeasuredHeight(), x + switchLanguageTextView.getMeasuredWidth(), y);
+                if (xenogramButton != null) {
+                    int xeY = startMessagingButton.getBottom() + dp(12);
+                    int xeX = (getMeasuredWidth() - xenogramButton.getMeasuredWidth()) / 2;
+                    xenogramButton.layout(xeX, xeY, xeX + xenogramButton.getMeasuredWidth(), xeY + xenogramButton.getMeasuredHeight());
+                }
 
                 MarginLayoutParams marginLayoutParams = (MarginLayoutParams) themeFrameLayout.getLayoutParams();
                 int newTopMargin = dp(themeMargin) + (AndroidUtilities.isTablet() ? 0 : AndroidUtilities.statusBarHeight);
@@ -394,13 +399,20 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
 
         xenogramButton = new TextView(context);
         ScaleStateListAnimator.apply(xenogramButton, .02f, 1.12f);
-        xenogramButton.setText("Xenogram  ·  Тест без аккаунта (Xe 54)");
+        xenogramButton.setText("Войти без аккаунта (Xenogram)");
         xenogramButton.setGravity(Gravity.CENTER);
         xenogramButton.setTypeface(AndroidUtilities.bold());
         xenogramButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
         xenogramButton.setPadding(dp(20), 0, dp(20), 0);
-        frameContainerView.addView(xenogramButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 42, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM, 16, 0, 16, 136));
-        xenogramButton.setOnClickListener(view -> presentFragment(new XenogramSavedMessagesActivity()));
+        frameContainerView.addView(xenogramButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 44, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM, 16, 0, 16, 16));
+        xenogramButton.setOnClickListener(view -> {
+            if (startPressed) {
+                return;
+            }
+            startPressed = true;
+            destroyed = true;
+            XenogramOffline.enterOfflineMode(IntroActivity.this, currentAccount);
+        });
 
         bottomPages = new BottomPagesView(context, viewPager, 6);
         frameContainerView.addView(bottomPages, LayoutHelper.createFrame(66, 5, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, ICON_HEIGHT_DP + 200, 0, 0));
@@ -986,7 +998,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             boolean isDark = Theme.isCurrentThemeDark();
             GradientDrawable xeBg = new GradientDrawable();
             xeBg.setColor(isDark ? 0xD91A1D24 : 0xF2F3F5F8);
-            xeBg.setCornerRadius(dp(21));
+            xeBg.setCornerRadius(dp(22));
             xeBg.setStroke(Math.max(1, dp(1)), isDark ? 0x33FFFFFF : 0x24161A20);
             xenogramButton.setBackground(xeBg);
             xenogramButton.setTextColor(isDark ? 0xFFF2F4F7 : 0xFF161A20);

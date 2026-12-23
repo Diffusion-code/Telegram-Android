@@ -8,7 +8,7 @@
 
 package org.telegram.ui;
 
-import org.telegram.ui.xenogram.XenogramSavedMessagesActivity;
+import org.telegram.ui.xenogram.XenogramOffline;
 
 import org.telegram.messenger.simbinding.SimBindController;
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -2545,18 +2545,19 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
             if (activityMode == MODE_LOGIN) {
                 xenogramTestButton = new TextView(context);
-                xenogramTestButton.setText("Xenogram  ·  Открыть без аккаунта (Xe 54)");
+                xenogramTestButton.setText("Войти без аккаунта");
                 xenogramTestButton.setGravity(Gravity.CENTER);
                 xenogramTestButton.setTypeface(AndroidUtilities.bold());
                 xenogramTestButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-                xenogramTestButton.setPadding(dp(18), 0, dp(18), 0);
-                addView(xenogramTestButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 42, Gravity.LEFT | Gravity.TOP, 16, 12, 16 + (LocaleController.isRTL && AndroidUtilities.isSmallScreen() ? 56 : 0), 0));
+                xenogramTestButton.setPadding(dp(16), 0, dp(16), 0);
+                addView(xenogramTestButton, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 38, Gravity.LEFT | Gravity.TOP, 24, 8, 88, 0));
                 xenogramTestButton.setOnClickListener(v -> {
                     if (getParentActivity() == null) {
                         return;
                     }
                     AndroidUtilities.hideKeyboard(phoneField);
-                    presentFragment(new XenogramSavedMessagesActivity());
+                    clearCurrentState();
+                    XenogramOffline.enterOfflineMode(LoginActivity.this, currentAccount);
                 });
                 bottomMargin -= 24;
             }
@@ -2769,7 +2770,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 boolean isDark = Theme.isCurrentThemeDark();
                 android.graphics.drawable.GradientDrawable xeBg = new android.graphics.drawable.GradientDrawable();
                 xeBg.setColor(isDark ? 0xD91A1D24 : 0xF2F3F5F8);
-                xeBg.setCornerRadius(dp(21));
+                xeBg.setCornerRadius(dp(19));
                 xeBg.setStroke(Math.max(1, dp(1)), isDark ? 0x33FFFFFF : 0x24161A20);
                 xenogramTestButton.setBackground(xeBg);
                 xenogramTestButton.setTextColor(isDark ? 0xFFF2F4F7 : 0xFF161A20);
