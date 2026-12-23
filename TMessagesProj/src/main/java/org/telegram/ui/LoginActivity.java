@@ -8,6 +8,8 @@
 
 package org.telegram.ui;
 
+import org.telegram.ui.xenogram.XenogramSavedMessagesActivity;
+
 import org.telegram.messenger.simbinding.SimBindController;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.replaceArrows;
@@ -2010,6 +2012,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         private int chevronRightFilterColor, chevronRightSelectorColor;
         private CheckBoxCell syncContactsBox;
         private CheckBoxCell testBackendCheckBox;
+        private TextView xenogramTestButton;
 
         @CountryState
         private int countryState = COUNTRY_STATE_NOT_SET_OR_VALID;
@@ -2540,6 +2543,24 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 });
             }
 
+            if (activityMode == MODE_LOGIN) {
+                xenogramTestButton = new TextView(context);
+                xenogramTestButton.setText("Xenogram  ·  Открыть без аккаунта (Xe 54)");
+                xenogramTestButton.setGravity(Gravity.CENTER);
+                xenogramTestButton.setTypeface(AndroidUtilities.bold());
+                xenogramTestButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+                xenogramTestButton.setPadding(dp(18), 0, dp(18), 0);
+                addView(xenogramTestButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 42, Gravity.LEFT | Gravity.TOP, 16, 12, 16 + (LocaleController.isRTL && AndroidUtilities.isSmallScreen() ? 56 : 0), 0));
+                xenogramTestButton.setOnClickListener(v -> {
+                    if (getParentActivity() == null) {
+                        return;
+                    }
+                    AndroidUtilities.hideKeyboard(phoneField);
+                    presentFragment(new XenogramSavedMessagesActivity());
+                });
+                bottomMargin -= 24;
+            }
+
             if (bottomMargin > 0 && !AndroidUtilities.isSmallScreen()) {
                 Space bottomSpacer = new Space(context);
                 bottomSpacer.setMinimumHeight(AndroidUtilities.dp(bottomMargin));
@@ -2743,6 +2764,15 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             if (testBackendCheckBox != null) {
                 testBackendCheckBox.setSquareCheckBoxColor(Theme.key_checkboxSquareUnchecked, Theme.key_checkboxSquareBackground, Theme.key_checkboxSquareCheck);
                 testBackendCheckBox.updateTextColor();
+            }
+            if (xenogramTestButton != null) {
+                boolean isDark = Theme.isCurrentThemeDark();
+                android.graphics.drawable.GradientDrawable xeBg = new android.graphics.drawable.GradientDrawable();
+                xeBg.setColor(isDark ? 0xD91A1D24 : 0xF2F3F5F8);
+                xeBg.setCornerRadius(dp(21));
+                xeBg.setStroke(Math.max(1, dp(1)), isDark ? 0x33FFFFFF : 0x24161A20);
+                xenogramTestButton.setBackground(xeBg);
+                xenogramTestButton.setTextColor(isDark ? 0xFFF2F4F7 : 0xFF161A20);
             }
 
             phoneOutlineView.updateColor();

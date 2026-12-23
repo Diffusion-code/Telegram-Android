@@ -8,6 +8,8 @@
 
 package org.telegram.ui;
 
+import org.telegram.ui.xenogram.XenogramSavedMessagesActivity;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 
@@ -105,6 +107,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
     private TextView switchLanguageTextView;
     private GradientDrawable startMessagingButtonBackground;
     private TextView startMessagingButton;
+    private TextView xenogramButton;
     private FrameLayout frameLayout2;
     private FrameLayout frameContainerView;
 
@@ -388,6 +391,16 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             presentFragment(new LoginActivity().setIntroView(frameContainerView, startMessagingButton), true);
             destroyed = true;
         });
+
+        xenogramButton = new TextView(context);
+        ScaleStateListAnimator.apply(xenogramButton, .02f, 1.12f);
+        xenogramButton.setText("Xenogram  ·  Тест без аккаунта (Xe 54)");
+        xenogramButton.setGravity(Gravity.CENTER);
+        xenogramButton.setTypeface(AndroidUtilities.bold());
+        xenogramButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        xenogramButton.setPadding(dp(20), 0, dp(20), 0);
+        frameContainerView.addView(xenogramButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 42, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM, 16, 0, 16, 136));
+        xenogramButton.setOnClickListener(view -> presentFragment(new XenogramSavedMessagesActivity()));
 
         bottomPages = new BottomPagesView(context, viewPager, 6);
         frameContainerView.addView(bottomPages, LayoutHelper.createFrame(66, 5, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, ICON_HEIGHT_DP + 200, 0, 0));
@@ -969,6 +982,15 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         switchLanguageTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
         startMessagingButton.setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText));
         startMessagingButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(24), Color.TRANSPARENT, Theme.getColor(Theme.key_featuredStickers_addButtonPressed)));
+        if (xenogramButton != null) {
+            boolean isDark = Theme.isCurrentThemeDark();
+            GradientDrawable xeBg = new GradientDrawable();
+            xeBg.setColor(isDark ? 0xD91A1D24 : 0xF2F3F5F8);
+            xeBg.setCornerRadius(dp(21));
+            xeBg.setStroke(Math.max(1, dp(1)), isDark ? 0x33FFFFFF : 0x24161A20);
+            xenogramButton.setBackground(xeBg);
+            xenogramButton.setTextColor(isDark ? 0xFFF2F4F7 : 0xFF161A20);
+        }
         darkThemeDrawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_featuredStickers_addButton), PorterDuff.Mode.SRC_IN));
         bottomPages.invalidate();
         glTexturesColor = Theme.getColor(Theme.key_windowBackgroundWhite);
