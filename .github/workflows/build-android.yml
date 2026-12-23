@@ -175,7 +175,7 @@ jobs:
 
           def rewriteCentral = { repos ->
               repos.all { repo ->
-                  if (repo instanceof MavenArtifactRepository) {
+                  if (repo instanceof MavenArtifactRepository && repo.name != 'MavenCentralFallback') {
                       def u = repo.url.toString()
                       if (u.contains('repo.maven.apache.org/maven2') || u.contains('repo1.maven.org/maven2')) {
                           repo.url = URI.create(gcsCentral)
@@ -185,22 +185,46 @@ jobs:
           }
 
           gradle.beforeSettings { settings ->
-              settings.pluginManagement.repositories.maven {
-                  name = 'GoogleMavenCentralMirrorPm'
-                  url = URI.create(gcsCentral)
+              settings.pluginManagement.repositories {
+                  maven {
+                      name = 'GoogleMavenCentralMirrorPm'
+                      url = URI.create(gcsCentral)
+                  }
+                  google()
+                  gradlePluginPortal()
+                  maven {
+                      name = 'MavenCentralFallback'
+                      url = URI.create('https://repo.maven.apache.org/maven2/')
+                  }
               }
               rewriteCentral(settings.pluginManagement.repositories)
-              settings.dependencyResolutionManagement.repositories.maven {
-                  name = 'GoogleMavenCentralMirrorDrm'
-                  url = URI.create(gcsCentral)
+              settings.dependencyResolutionManagement.repositories {
+                  maven {
+                      name = 'GoogleMavenCentralMirrorDrm'
+                      url = URI.create(gcsCentral)
+                  }
+                  google()
+                  mavenCentral()
+                  maven {
+                      name = 'MavenCentralFallback'
+                      url = URI.create('https://repo.maven.apache.org/maven2/')
+                  }
               }
               rewriteCentral(settings.dependencyResolutionManagement.repositories)
           }
 
           gradle.beforeProject { project ->
-              project.buildscript.repositories.maven {
-                  name = 'GoogleMavenCentralMirrorBs'
-                  url = URI.create(gcsCentral)
+              project.buildscript.repositories {
+                  maven {
+                      name = 'GoogleMavenCentralMirrorBs'
+                      url = URI.create(gcsCentral)
+                  }
+                  google()
+                  gradlePluginPortal()
+                  maven {
+                      name = 'MavenCentralFallback'
+                      url = URI.create('https://repo.maven.apache.org/maven2/')
+                  }
               }
               rewriteCentral(project.buildscript.repositories)
               rewriteCentral(project.repositories)
