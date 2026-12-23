@@ -160,13 +160,20 @@ jobs:
             gradle-v2-arm64-
             gradle-arm64-
 
+      - name: Compute native .so cache key
+        id: native-key
+        run: |
+          HASH=$( { git ls-tree -r HEAD TMessagesProj/jni; git ls-tree HEAD TMessagesProj/build.gradle TMessagesProj_App/build.gradle; } | sha256sum | awk '{print $1}' )
+          echo "hash=$HASH" >> "$GITHUB_OUTPUT"
+          echo "Native cache key: native-so-v1-arm64-$HASH"
+
       - name: Restore prelinked native .so cache
         id: native-so-cache
         if: ${{ github.event.inputs.rebuild_native != 'true' }}
         uses: actions/cache/restore@v4
         with:
           path: ${{ github.workspace }}/.xenogram-prebuilt-so
-          key: native-so-v1-arm64-${{ hashFiles('TMessagesProj/jni/**', 'TMessagesProj/build.gradle', 'TMessagesProj_App/build.gradle') }}
+          key: native-so-v1-arm64-${{ steps.native-key.outputs.hash }}
 
       - name: Restore ccache
         id: ccache-restore
@@ -520,7 +527,7 @@ jobs:
           df -h || true
 
       - name: Save ccache (always, even if build failed or cancelled)
-        if: always() && env.NATIVE_PREBUILT_USED != 'true'
+        if: always() && env.NATIVE_PREBUILT_USED != 'true' && steps.gradle-build.outcome != 'skipped'
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
@@ -558,7 +565,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ${{ github.workspace }}/.xenogram-prebuilt-so
-          key: native-so-v1-arm64-${{ hashFiles('TMessagesProj/jni/**', 'TMessagesProj/build.gradle', 'TMessagesProj_App/build.gradle') }}
+          key: native-so-v1-arm64-${{ steps.native-key.outputs.hash }}
 
       - name: Save Gradle cache (ok)
         if: success() && steps.gradle-cache.outputs.cache-hit != 'true'
