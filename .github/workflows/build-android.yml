@@ -149,8 +149,10 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-arm64-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'buildSrc/**') }}
+          key: gradle-v2-arm64-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'buildSrc/**') }}-ok
           restore-keys: |
+            gradle-v2-arm64-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'buildSrc/**') }}-
+            gradle-v2-arm64-
             gradle-arm64-
 
       - name: Restore ccache
@@ -161,6 +163,50 @@ jobs:
           key: ccache-arm64-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             ccache-arm64-
+
+      - name: Configure Gradle Maven Central mirror (avoid HTTP 429)
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat <<'EOF' > "$HOME/.gradle/init.d/maven-mirror.gradle"
+          import java.net.URI
+          import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+          def gcsCentral = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+          def rewriteCentral = { repos ->
+              repos.all { repo ->
+                  if (repo instanceof MavenArtifactRepository) {
+                      def u = repo.url.toString()
+                      if (u.contains('repo.maven.apache.org/maven2') || u.contains('repo1.maven.org/maven2')) {
+                          repo.url = URI.create(gcsCentral)
+                      }
+                  }
+              }
+          }
+
+          gradle.beforeSettings { settings ->
+              settings.pluginManagement.repositories.maven {
+                  name = 'GoogleMavenCentralMirrorPm'
+                  url = URI.create(gcsCentral)
+              }
+              rewriteCentral(settings.pluginManagement.repositories)
+              settings.dependencyResolutionManagement.repositories.maven {
+                  name = 'GoogleMavenCentralMirrorDrm'
+                  url = URI.create(gcsCentral)
+              }
+              rewriteCentral(settings.dependencyResolutionManagement.repositories)
+          }
+
+          gradle.beforeProject { project ->
+              project.buildscript.repositories.maven {
+                  name = 'GoogleMavenCentralMirrorBs'
+                  url = URI.create(gcsCentral)
+              }
+              rewriteCentral(project.buildscript.repositories)
+              rewriteCentral(project.repositories)
+          }
+          EOF
+          cat "$HOME/.gradle/init.d/maven-mirror.gradle"
 
       - name: Patch CI workspace for single-ABI arm64-v8a + ccache + LTO
         env:
@@ -252,12 +298,12 @@ jobs:
           ccache -s || true
 
       - name: Build arm64-v8a Debug APK
+        id: gradle-build
         timeout-minutes: 95
         env:
           INPUT_VARIANT: ${{ github.event.inputs.variant || 'app_debug' }}
           INPUT_CLEAN: ${{ github.event.inputs.gradle_clean || 'false' }}
         run: |
-          set -e
           set -o pipefail
           chmod +x ./gradlew
           if [ "$INPUT_VARIANT" = "standalone_debug" ]; then
@@ -269,8 +315,24 @@ jobs:
           if [ "$INPUT_CLEAN" = "true" ]; then
             CLEAN_ARG="clean"
           fi
-          echo "Running Gradle task: $CLEAN_ARG $TASK"
-          ./gradlew --no-daemon --parallel --build-cache --stacktrace --console=plain $CLEAN_ARG $TASK 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+          MAX_ATTEMPTS=3
+          for ATTEMPT in $(seq 1 $MAX_ATTEMPTS); do
+            echo "=== Gradle attempt $ATTEMPT/$MAX_ATTEMPTS: $CLEAN_ARG $TASK ==="
+            if ./gradlew --no-daemon --parallel --build-cache --stacktrace --console=plain \
+                -Dorg.gradle.internal.http.connectionTimeout=120000 \
+                -Dorg.gradle.internal.http.socketTimeout=120000 \
+                $CLEAN_ARG $TASK 2>&1 | tee "$GITHUB_WORKSPACE/build.log"; then
+              echo "Gradle build succeeded on attempt $ATTEMPT."
+              exit 0
+            fi
+            if [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ] && grep -qE "status code 429|Too Many Requests|Read timed out|Connection reset" "$GITHUB_WORKSPACE/build.log"; then
+              echo "Transient Maven/network error detected; sleeping 25s before retry..."
+              sleep 25
+              CLEAN_ARG=""
+            else
+              exit 1
+            fi
+          done
 
       - name: Report ccache stats
         if: always()
@@ -289,15 +351,25 @@ jobs:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-arm64-${{ github.run_id }}-${{ github.run_attempt }}
 
-      - name: Save Gradle cache (if not an exact hit)
-        if: always() && steps.gradle-cache.outputs.cache-hit != 'true'
+      - name: Save Gradle cache (ok)
+        if: success() && steps.gradle-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-arm64-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'buildSrc/**') }}
+          key: gradle-v2-arm64-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'buildSrc/**') }}-ok
+
+      - name: Save Gradle cache (partial on failure)
+        if: failure()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-v2-arm64-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'buildSrc/**') }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Upload built APK artifact
         if: success()
