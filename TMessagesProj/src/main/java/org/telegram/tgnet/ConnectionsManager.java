@@ -1,5 +1,7 @@
 package org.telegram.tgnet;
 
+import org.telegram.ui.xenogram.XenogramOffline;
+
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
@@ -421,6 +423,10 @@ public class ConnectionsManager extends BaseController {
     }
 
     private void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {
+        if (XenogramOffline.isOfflineAccount(currentAccount)) {
+            XenogramOffline.handleRequest(currentAccount, object, onComplete, onCompleteTimestamp);
+            return;
+        }
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("send request " + object + " with token = " + requestToken);
         }
@@ -647,6 +653,9 @@ public class ConnectionsManager extends BaseController {
     }
 
     public int getConnectionState() {
+        if (XenogramOffline.isOfflineAccount(currentAccount)) {
+            return ConnectionStateConnected;
+        }
         if (connectionState == ConnectionStateConnected && isUpdating) {
             return ConnectionStateUpdating;
         }
@@ -877,6 +886,9 @@ public class ConnectionsManager extends BaseController {
     }
 
     public static void onLogout(final int currentAccount) {
+        if (XenogramOffline.isOfflineAccount(currentAccount)) {
+            return;
+        }
         AndroidUtilities.runOnUIThread(() -> {
             AccountInstance accountInstance = AccountInstance.getInstance(currentAccount);
             if (accountInstance.getUserConfig().getClientUserId() != 0) {
