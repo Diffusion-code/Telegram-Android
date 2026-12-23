@@ -42,7 +42,7 @@ env:
   CCACHE_NOHASHDIR: '1'
   CCACHE_COMPRESS: '1'
   CCACHE_COMPRESSLEVEL: '3'
-  CCACHE_MAXSIZE: '2.5G'
+  CCACHE_MAXSIZE: '3G'
   CCACHE_COMPILERCHECK: 'content'
   CCACHE_SLOPPINESS: 'time_macros,include_file_mtime,include_file_ctime,file_macro'
   ANDROID_API_LEVEL: '36'
@@ -54,7 +54,7 @@ jobs:
   build-arm64-debug:
     name: Build arm64-v8a Debug APK
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 70
 
     steps:
       - name: Free disk space on runner
@@ -230,7 +230,6 @@ jobs:
               rewriteCentral(project.repositories)
           }
           EOF
-          cat "$HOME/.gradle/init.d/maven-mirror.gradle"
 
       - name: Patch CI workspace for single-ABI arm64-v8a + ccache + LTO
         env:
@@ -241,9 +240,11 @@ jobs:
           python3 - <<'PY'
           import os, pathlib, re
 
-          def patch_file(path_str, fn):
+          def patch_file(path_str, fn, required=False):
               p = pathlib.Path(path_str)
               if not p.exists():
+                  if required:
+                      raise RuntimeError(f"Missing required file: {path_str}")
                   print(f"[SKIP] Missing {path_str}")
                   return False
               orig = p.read_text(encoding="utf-8")
@@ -252,10 +253,12 @@ jobs:
                   p.write_text(updated, encoding="utf-8")
                   print(f"[PATCHED] {path_str}")
                   return True
+              if required:
+                  raise RuntimeError(f"Required patch made no change in {path_str}")
               print(f"[UNCHANGED] {path_str}")
               return False
 
-          # 1. Single ABI arm64-v8a in app modules
+          # 1. Single ABI arm64-v8a in app modules AND library module TMessagesProj
           for gradle_path in ("TMessagesProj_App/build.gradle", "TMessagesProj_AppStandalone/build.gradle"):
               def only_arm64(s):
                   return re.sub(
@@ -264,6 +267,26 @@ jobs:
                       s,
                   )
               patch_file(gradle_path, only_arm64)
+
+          def add_lib_abi(s):
+              if "abiFilters" in s:
+                  return s
+              return re.sub(
+                  r'(defaultConfig\s*\{\s*\n\s*minSdk\s+23)',
+                  r'\1\n        ndk {\n            abiFilters "arm64-v8a"\n        }',
+                  s,
+                  count=1,
+              )
+          patch_file("TMessagesProj/build.gradle", add_lib_abi, required=True)
+
+          # Report any other modules with externalNativeBuild
+          for p in sorted(pathlib.Path("TMessagesProj_Modules").rglob("build.gradle*")):
+              try:
+                  txt = p.read_text(encoding="utf-8", errors="ignore")
+              except OSError:
+                  continue
+              if "externalNativeBuild" in txt or "abiFilters" in txt:
+                  print(f"[INFO] Native config found in {p}")
 
           # 2. Inject ccache launcher into CMake arguments
           ccache_bin = "/usr/bin/ccache"
@@ -285,7 +308,7 @@ jobs:
               if patch_file(gradle_path, add_ccache_args):
                   patched_any_ccache = True
           if not patched_any_ccache:
-              print("[WARN] ccache launcher was not injected into any build.gradle - check arguments line!")
+              raise RuntimeError("ccache launcher was not injected into any build.gradle!")
 
           # 3. Tune LTO mode for CI runner memory/speed
           lto_mode = os.environ.get("INPUT_LTO", "thin").strip()
@@ -323,40 +346,105 @@ jobs:
 
       - name: Build arm64-v8a Debug APK
         id: gradle-build
-        timeout-minutes: 95
+        timeout-minutes: 50
         env:
           INPUT_VARIANT: ${{ github.event.inputs.variant || 'app_debug' }}
           INPUT_CLEAN: ${{ github.event.inputs.gradle_clean || 'false' }}
         run: |
-          set -o pipefail
           chmod +x ./gradlew
-          if [ "$INPUT_VARIANT" = "standalone_debug" ]; then
-            TASK=":TMessagesProj_AppStandalone:assembleAfatDebug"
-          else
-            TASK=":TMessagesProj_App:assembleAfatDebug"
-          fi
-          CLEAN_ARG=""
-          if [ "$INPUT_CLEAN" = "true" ]; then
-            CLEAN_ARG="clean"
-          fi
-          MAX_ATTEMPTS=3
-          for ATTEMPT in $(seq 1 $MAX_ATTEMPTS); do
-            echo "=== Gradle attempt $ATTEMPT/$MAX_ATTEMPTS: $CLEAN_ARG $TASK ==="
-            if ./gradlew --no-daemon --parallel --build-cache --stacktrace --console=plain \
-                -Dorg.gradle.internal.http.connectionTimeout=120000 \
-                -Dorg.gradle.internal.http.socketTimeout=120000 \
-                $CLEAN_ARG $TASK 2>&1 | tee "$GITHUB_WORKSPACE/build.log"; then
-              echo "Gradle build succeeded on attempt $ATTEMPT."
-              exit 0
-            fi
-            if [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ] && grep -qE "status code 429|Too Many Requests|Read timed out|Connection reset" "$GITHUB_WORKSPACE/build.log"; then
-              echo "Transient Maven/network error detected; sleeping 25s before retry..."
-              sleep 25
-              CLEAN_ARG=""
-            else
-              exit 1
-            fi
-          done
+          python3 -u - <<'PY'
+          import os, pathlib, re, subprocess, sys, time
+
+          variant = os.environ.get("INPUT_VARIANT", "app_debug")
+          task = ":TMessagesProj_AppStandalone:assembleAfatDebug" if variant == "standalone_debug" else ":TMessagesProj_App:assembleAfatDebug"
+          clean = os.environ.get("INPUT_CLEAN", "false") == "true"
+          log_path = pathlib.Path(os.environ["GITHUB_WORKSPACE"]) / "build.log"
+
+          base_args = [
+              "./gradlew",
+              "--no-daemon",
+              "--parallel",
+              "--build-cache",
+              "--stacktrace",
+              "--console=plain",
+              "-Dorg.gradle.internal.http.connectionTimeout=120000",
+              "-Dorg.gradle.internal.http.socketTimeout=120000",
+          ]
+          if clean:
+              base_args.append("clean")
+          base_args.append(task)
+
+          important_re = re.compile(
+              r'(^> Task :|^> Configure project |^FAILURE:|^BUILD |^\* What went wrong:|^\* Where:|error:|ERROR:|FAILED|Exception|Caused by:|Downloading https://|Installing |^Note:)'
+          )
+          noise_re = re.compile(
+              r'(^C/C\+\+:\s+(In file included from|\d+ \|\s|\|\s+\^|\|\s+~|\d+ warnings? generated\.|note:|.*\[-Wdeprecated-declarations\]|.*\[-Wunused-))'
+          )
+          transient_re = re.compile(r'status code 429|Too Many Requests|Read timed out|Connection reset')
+
+          def run_once(cmd):
+              suppressed = 0
+              last_hb = time.monotonic()
+              in_cpp_warning = False
+              with log_path.open("w", encoding="utf-8", errors="replace") as lf:
+                  proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, errors="replace")
+                  try:
+                      for raw in proc.stdout:
+                          lf.write(raw)
+                          line = raw.rstrip("\n")
+                          if "error:" in line or "ERROR:" in line or "FAILED" in line or important_re.search(line):
+                              in_cpp_warning = False
+                              print(line, flush=True)
+                              last_hb = time.monotonic()
+                              continue
+                          if noise_re.search(line):
+                              in_cpp_warning = True
+                              suppressed += 1
+                              if time.monotonic() - last_hb >= 30:
+                                  print(f"[PROGRESS] {suppressed} noisy C/C++ warning lines suppressed (full log in build.log)", flush=True)
+                                  last_hb = time.monotonic()
+                              continue
+                          if in_cpp_warning and line.startswith("C/C++:"):
+                              suppressed += 1
+                              continue
+                          in_cpp_warning = False
+                          print(line, flush=True)
+                          last_hb = time.monotonic()
+                  finally:
+                      rc = proc.wait()
+              if suppressed:
+                  print(f"[INFO] Total suppressed noisy warning lines: {suppressed}", flush=True)
+              return rc
+
+          max_attempts = 3
+          for attempt in range(1, max_attempts + 1):
+              print(f"=== Gradle attempt {attempt}/{max_attempts}: {' '.join(base_args)} ===", flush=True)
+              rc = run_once(base_args)
+              if rc == 0:
+                  print(f"Gradle build succeeded on attempt {attempt}.", flush=True)
+                  sys.exit(0)
+              log_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
+              if attempt < max_attempts and transient_re.search(log_text):
+                  print("Transient Maven/network error detected; sleeping 25s before retry...", flush=True)
+                  time.sleep(25)
+                  base_args = [a for a in base_args if a != "clean"]
+                  continue
+              print("=== Tail of build.log (last 80 lines) ===", flush=True)
+              for tail_line in log_text.splitlines()[-80:]:
+                  print(tail_line, flush=True)
+              sys.exit(rc)
+          PY
+
+      - name: Stop lingering build processes before cache save
+        if: always()
+        run: |
+          pkill -9 -x ninja || true
+          pkill -9 -x cmake || true
+          pkill -9 -x ccache || true
+          pkill -9 -f 'clang(\+\+)?' || true
+          pkill -9 -f 'GradleDaemon|GradleWrapperMain' || true
+          sleep 2
+          ps aux | grep -E 'ninja|cmake|ccache|clang|gradle' | grep -v grep || echo "No lingering build processes."
 
       - name: Report ccache stats
         if: always()
@@ -367,7 +455,7 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           df -h || true
 
-      - name: Save ccache (always, even if build failed)
+      - name: Save ccache (always, even if build failed or cancelled)
         if: always()
         continue-on-error: true
         uses: actions/cache/save@v4
@@ -385,8 +473,8 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-v2-arm64-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'buildSrc/**') }}-ok
 
-      - name: Save Gradle cache (partial on failure)
-        if: failure()
+      - name: Save Gradle cache (partial on failure or cancel)
+        if: always() && steps.gradle-build.outcome != 'success' && steps.gradle-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
