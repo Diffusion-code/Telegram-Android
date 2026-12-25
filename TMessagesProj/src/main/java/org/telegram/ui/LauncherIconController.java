@@ -34,14 +34,14 @@ public class LauncherIconController {
     }
 
     public enum LauncherIcon {
-        DEFAULT("DefaultIcon", R.drawable.xenogram_bg_xenon, R.mipmap.xenogram_xenon_fg, R.string.AppIconDefault),
-        AQUA("AquaIcon", R.drawable.xenogram_bg_blue, R.mipmap.xenogram_blue_fg, R.string.AppIconAqua),
-        VINTAGE("VintageIcon", R.drawable.xenogram_bg_violet, R.mipmap.xenogram_violet_fg, R.string.AppIconVintage),
-        PREMIUM("PremiumIcon", R.drawable.xenogram_bg_magenta, R.mipmap.xenogram_magenta_fg, R.string.AppIconPremium),
-        TURBO("TurboIcon", R.drawable.xenogram_bg_cyan, R.mipmap.xenogram_cyan_fg, R.string.AppIconTurbo),
-        NOX("NoxIcon", R.drawable.xenogram_bg_mint, R.mipmap.xenogram_mint_fg, R.string.AppIconNox),
-        PRISM("PrismIcon", R.drawable.xenogram_bg_prism, R.mipmap.xenogram_prism_fg, R.string.AppIconPrism),
-        WINTER("WinterIcon", R.drawable.xenogram_bg_winter, R.mipmap.xenogram_winter_fg, R.string.AppIconWinter);
+        DEFAULT("DefaultIcon", R.drawable.xenogram_bg_transparent, R.mipmap.xenogram_xenon, R.string.XenogramIconXenon),
+        AQUA("AquaIcon", R.drawable.xenogram_bg_transparent, R.mipmap.xenogram_blue, R.string.XenogramIconBlue),
+        VINTAGE("VintageIcon", R.drawable.xenogram_bg_transparent, R.mipmap.xenogram_violet, R.string.XenogramIconViolet),
+        PREMIUM("PremiumIcon", R.drawable.xenogram_bg_transparent, R.mipmap.xenogram_magenta, R.string.XenogramIconMagenta),
+        TURBO("TurboIcon", R.drawable.xenogram_bg_transparent, R.mipmap.xenogram_cyan, R.string.XenogramIconCyan),
+        NOX("NoxIcon", R.drawable.xenogram_bg_transparent, R.mipmap.xenogram_mint, R.string.XenogramIconMint),
+        PRISM("PrismIcon", R.drawable.xenogram_bg_transparent, R.mipmap.xenogram_prism, R.string.XenogramIconPrism),
+        WINTER("WinterIcon", R.drawable.xenogram_bg_transparent, R.mipmap.xenogram_winter, R.string.XenogramIconWinter);
 
         public final String key;
         public final int background;

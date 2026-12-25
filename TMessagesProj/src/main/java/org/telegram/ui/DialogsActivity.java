@@ -8,6 +8,8 @@
 
 package org.telegram.ui;
 
+import org.telegram.ui.xenogram.XenogramConfig;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.lerp;
@@ -3438,14 +3440,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             } else {
                 statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
                 statusDrawable.center = true;
-                logoDrawable = context.getResources().getDrawable(R.drawable.telegram_logo_2).mutate();
-                logoDrawable.setBounds(0, dp(2), logoDrawable.getIntrinsicWidth(), dp(2) + logoDrawable.getIntrinsicHeight());
-                // a new drawable (also when the view is recreated after a theme switch made elsewhere): remember its tint, the
-                // theme hook only recolors when the color differs from the last one applied
-                logoDrawable.setColorFilter(lastLogoDrawableColor = getThemedColor(Theme.key_telegram_color_dialogsLogo), PorterDuff.Mode.MULTIPLY);
-                SpannableStringBuilder ssb = new SpannableStringBuilder(getString(R.string.AppName));
-                ssb.setSpan(new ImageSpan(logoDrawable), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                actionBar.setTitle(ssb, statusDrawable);
+                logoDrawable = null;
+                actionBar.setTitle(XenogramConfig.getHeaderTitle(), statusDrawable);
                 updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);
             }
             if (folderId == 0) {
@@ -7010,6 +7006,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onResume() {
         super.onResume();
+        if (!onlySelect && folderId == 0 && communityId == 0 && actionBar != null && statusDrawable != null) {
+            actionBar.setTitle(XenogramConfig.getHeaderTitle(), statusDrawable);
+        }
         listViewTick();
         if (dialogStoriesCell != null) {
             dialogStoriesCell.onResume();
@@ -7421,7 +7420,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         }
         if (dialogStoriesCell != null) {
-            if (dialogStoriesCellVisible && !isInPreviewMode) {
+            if (dialogStoriesCellVisible && !isInPreviewMode && !XenogramConfig.isHideStories()) {
                 dialogStoriesCell.setVisibility(View.VISIBLE);
             } else {
                 dialogStoriesCell.setVisibility(View.GONE);
