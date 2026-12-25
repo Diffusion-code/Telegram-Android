@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="AppName">Telegram</string>
-    <string name="AppNameBeta">Telegram Beta</string>
+    <string name="AppName">Xenogram</string>
+    <string name="AppNameBeta">Xenogram</string>
     <string name="LanguageName">Русский</string>
     <string name="English">Английский</string>
     <string name="LanguageNameInEnglish">Russian</string>
@@ -263,4 +263,12 @@
     <string name="RemindTodayAt">\'Отправить сегодня в\' HH:mm</string>
     <string name="RemindDayAt">\'Отправить\' d MMM \'в\' HH:mm</string>
     <string name="RemindDayYearAt">\'Напомнить\' d MMM yyyy \'в\' HH:mm</string>
+    <string name="AppIconDefault">Xenon</string>
+    <string name="AppIconVintage">Violet</string>
+    <string name="AppIconAqua">Blue</string>
+    <string name="AppIconPremium">Magenta</string>
+    <string name="AppIconTurbo">Cyan</string>
+    <string name="AppIconNox">Mint</string>
+    <string name="AppIconPrism">Prism</string>
+    <string name="AppIconWinter">Winter</string>
 </resources>
