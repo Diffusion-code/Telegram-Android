@@ -8,6 +8,7 @@
 
 package org.telegram.messenger;
 
+import org.telegram.ui.xenogram.XenogramConfig;
 import org.telegram.ui.xenogram.XenogramOffline;
 
 import org.telegram.messenger.simbinding.SimBindController;
@@ -22044,6 +22045,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean storiesEnabled() {
+        if (XenogramConfig.isHideStories()) {
+            return false;
+        }
         switch (storiesPosting) {
             case "premium":
                 return getUserConfig().isPremium();
