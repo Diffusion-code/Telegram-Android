@@ -5820,6 +5820,14 @@
     <string name="AppIconNox">Mint</string>
     <string name="AppIconPrism">Prism</string>
     <string name="AppIconWinter">Winter</string>
+    <string name="XenogramIconXenon">Xenon</string>
+    <string name="XenogramIconBlue">Blue</string>
+    <string name="XenogramIconViolet">Violet</string>
+    <string name="XenogramIconMagenta">Magenta</string>
+    <string name="XenogramIconCyan">Cyan</string>
+    <string name="XenogramIconMint">Mint</string>
+    <string name="XenogramIconPrism">Prism</string>
+    <string name="XenogramIconWinter">Winter</string>
     <string name="AppIconChangedTo">App icon has been changed to %1$s</string>
     <string name="FileTooLarge">File Too Large</string>
     <string name="PremiumPreviewAppIcon">Premium App Icon</string>
