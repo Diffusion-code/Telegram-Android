@@ -209,7 +209,7 @@ public class TranscribeButton {
         boolean processClick, toOpen = !shouldBeOpen;
         if (!shouldBeOpen) {
             processClick = !loading;
-            if ((premium || canTranscribeTrial(parent.getMessageObject()) || useLocal(parent.getMessageObject())) && parent.getMessageObject().isSent()) {
+            if ((premium || canTranscribeTrial(parent.getMessageObject()) || useLocal(parent.getMessageObject()) || canUseXenogramAi(parent.getMessageObject())) && parent.getMessageObject().isSent()) {
                 setLoading(true, true);
             }
         } else {
@@ -224,7 +224,7 @@ public class TranscribeButton {
         pressed = false;
         if (processClick) {
             if (!premium && toOpen) {
-                if (canTranscribeTrial(parent.getMessageObject()) || useLocal(parent.getMessageObject()) || parent.getMessageObject() != null && parent.getMessageObject().messageOwner != null && !TextUtils.isEmpty(parent.getMessageObject().messageOwner.voiceTranscription)) {
+                if (canTranscribeTrial(parent.getMessageObject()) || useLocal(parent.getMessageObject()) || canUseXenogramAi(parent.getMessageObject()) || parent.getMessageObject() != null && parent.getMessageObject().messageOwner != null && !TextUtils.isEmpty(parent.getMessageObject().messageOwner.voiceTranscription)) {
                     transcribePressed(parent.getMessageObject(), toOpen, parent.getDelegate());
                 } else {
                     if (parent.getDelegate() != null) {
@@ -687,6 +687,17 @@ public class TranscribeButton {
                 MessagesStorage.getInstance(account).updateMessageVoiceTranscriptionOpen(dialogId, messageId, messageObject.messageOwner);
                 AndroidUtilities.runOnUIThread(() -> {
                     NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject, null, null, (Boolean) true, (Boolean) true);
+                });
+            } else if (canUseXenogramAi(messageObject)) {
+                if (transcribeOperationsByDialogPosition == null) {
+                    transcribeOperationsByDialogPosition = new HashMap<>();
+                }
+                final Integer aiKey = reqInfoHash(messageObject);
+                transcribeOperationsByDialogPosition.put(aiKey, messageObject);
+                org.telegram.ui.xenogram.XenogramAiSheet.transcribeVoiceInline(account, messageObject, () -> {
+                    if (transcribeOperationsByDialogPosition != null) {
+                        transcribeOperationsByDialogPosition.remove(aiKey);
+                    }
                 });
             } else if (useLocal(messageObject)) {
                 // [DICTATION] the model isn't here and won't download by itself (auto-download off for this network):
@@ -1214,7 +1225,7 @@ public class TranscribeButton {
         if (messageObject == null || messageObject.messageOwner == null) {
             return false;
         }
-        if (isFreeTranscribeInChat(messageObject) || useLocal(messageObject)) {
+        if (isFreeTranscribeInChat(messageObject) || useLocal(messageObject) || canUseXenogramAi(messageObject)) {
             return false;
         }
         if (!TextUtils.isEmpty(messageObject.messageOwner.voiceTranscription)) {
@@ -1226,5 +1237,14 @@ public class TranscribeButton {
             return false;
         }
         return mc.transcribeAudioTrialCooldownUntil != 0 && cc.getCurrentTime() <= mc.transcribeAudioTrialCooldownUntil && mc.transcribeAudioTrialCurrentNumber <= 0;
+    }
+
+    public static boolean canUseXenogramAi(MessageObject messageObject) {
+        return messageObject != null
+                && messageObject.messageOwner != null
+                && (messageObject.isVoice() || messageObject.isRoundVideo())
+                && !UserConfig.getInstance(messageObject.currentAccount).isPremium()
+                && org.telegram.ui.xenogram.XenogramAiConfig.isVoiceTranscribeEnabled()
+                && org.telegram.ui.xenogram.XenogramAiConfig.hasActiveApiKey();
     }
 }

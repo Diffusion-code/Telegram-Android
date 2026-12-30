@@ -7641,6 +7641,18 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }, 120);
             });
             aiItem = true;
+        } else if (parentFragment != null && messageEditText != null && !TextUtils.isEmpty(messageEditText.getText())) {
+            options.add(0, menuAiIcon(), "ИИ (Xenogram)", Theme.key_actionBarDefaultSubmenuItemIcon, Theme.key_actionBarDefaultSubmenuItem, () -> {
+                if (messageSendPreview != null) {
+                    messageSendPreview.dismiss(false);
+                    messageSendPreview = null;
+                }
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (destroyed || parentFragment == null) return;
+                    org.telegram.ui.xenogram.XenogramAiSheet.showComposerRewriteSheet(parentFragment, ChatActivityEnterView.this);
+                }, 120);
+            });
+            aiItem = true;
         }
 
         final boolean self = parentFragment != null && UserObject.isUserSelf(parentFragment.getCurrentUser());
