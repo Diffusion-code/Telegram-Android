@@ -1302,6 +1302,7 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_SEND_MONEY = 117;
     public final static int OPTION_STOP_LIVE_LOCATION = 118;
     public final static int OPTION_GIFT_ONCHAIN_OFFER_DECLINE = 119;
+    public final static int OPTION_XENOGRAM_AI = 154;
 
     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
             NotificationCenter.messagesRead,
@@ -1717,6 +1718,7 @@ public class ChatActivity extends BaseFragment implements
     private final static int open_forum = 61;
 
     private final static int translate = 62;
+    private final static int xenogram_ai_summary = 154;
     private final static int scheduled = 63;
     private final static int edit_quick_reply = 64;
 
@@ -4089,6 +4091,8 @@ public class ChatActivity extends BaseFragment implements
                     if (!getMessagesController().getTranslateController().toggleTranslatingDialog(getDialogId(), true)) {
                         updateTopPanel(true);
                     }
+                } else if (id == xenogram_ai_summary) {
+                    org.telegram.ui.xenogram.XenogramAiSheet.showChatSummary(ChatActivity.this);
                 } else if (id == call || id == video_call) {
                     if (currentUser != null && getParentActivity() != null) {
                         VoIPHelper.startCall(currentUser, id == video_call, userInfo != null && userInfo.video_calls_available, getParentActivity(), getMessagesController().getUserFull(currentUser.id), getAccountInstance());
@@ -4498,6 +4502,7 @@ public class ChatActivity extends BaseFragment implements
             }
             translateItem = headerItem.lazilyAddSubItem(translate, R.drawable.msg_translate, LocaleController.getString(R.string.TranslateMessage));
             updateTranslateItemVisibility();
+            headerItem.lazilyAddSubItem(xenogram_ai_summary, R.drawable.msg_premium_liststar, "Сводка чата (ИИ)");
             if (currentChat != null && !currentChat.creator && !ChatObject.hasAdminRights(currentChat)) {
                 headerItem.lazilyAddSubItem(report, R.drawable.msg_report, LocaleController.getString(R.string.ReportChat));
             }
@@ -32719,7 +32724,7 @@ public class ChatActivity extends BaseFragment implements
             final boolean isReactionsAvailableFinal = !suggestEdit && isReactionsAvailable;
 
             int flags = 0;
-            if (isReactionsViewAvailable || showMessageSeen || showSponsorInfo) {
+            if (isReactionsViewAvailable || showMessageSeen || showSponsorInfo || options.contains(OPTION_XENOGRAM_AI)) {
                 flags |= ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK;
             }
 
@@ -33542,6 +33547,35 @@ public class ChatActivity extends BaseFragment implements
                         }
                         processSelectedOption(options.get(i));
                     });
+                    if (option == OPTION_XENOGRAM_AI) {
+                        final MessageObject aiMsg = selectedObject;
+                        final MessageObject.GroupedMessages aiGroup = selectedObjectGroup;
+                        cell.setRightIcon(R.drawable.msg_arrowright);
+                        if (popupLayout.getSwipeBack() != null) {
+                            LinearLayout aiSub = org.telegram.ui.xenogram.XenogramAiSheet.buildMessageAiSubmenu(
+                                getParentActivity(),
+                                themeDelegate,
+                                aiMsg,
+                                aiGroup,
+                                popupLayout,
+                                action -> {
+                                    closeMenu(true);
+                                    org.telegram.ui.xenogram.XenogramAiSheet.handleMessageAction(ChatActivity.this, aiMsg, aiGroup, action);
+                                }
+                            );
+                            final int aiSubIdx = popupLayout.addViewToSwipeBack(aiSub);
+                            cell.setOnClickListener(v1 -> {
+                                if (popupLayout.getSwipeBack() != null) {
+                                    popupLayout.getSwipeBack().openForeground(aiSubIdx);
+                                }
+                            });
+                        } else {
+                            cell.setOnClickListener(v1 -> {
+                                closeMenu(true);
+                                org.telegram.ui.xenogram.XenogramAiSheet.showMessageActionFallbackSheet(ChatActivity.this, aiMsg, aiGroup);
+                            });
+                        }
+                    }
                     if (option == OPTION_TRANSLATE) {
                         final boolean translateEnabled = getMessagesController().getTranslateController().isContextTranslateEnabled();
                         String toLangDefault = LocaleController.getInstance().getCurrentLocale().getLanguage();
@@ -47875,6 +47909,24 @@ public class ChatActivity extends BaseFragment implements
             items.add(sendMoneyIndex, getString(R.string.WalletSendMoney));
             options.add(sendMoneyIndex, OPTION_SEND_MONEY);
             icons.add(sendMoneyIndex, R.drawable.ic_gram);
+        }
+
+        if (selectedObject != null && selectedObject.messageOwner != null && !selectedObject.isSponsored()
+                && org.telegram.ui.xenogram.XenogramAiSheet.canShowForMessage(selectedObject, selectedObjectGroup)) {
+            int aiIndex = options.indexOf(OPTION_COPY);
+            if (aiIndex >= 0) {
+                aiIndex++;
+            } else {
+                aiIndex = options.indexOf(OPTION_REPLY);
+                if (aiIndex >= 0) {
+                    aiIndex++;
+                } else {
+                    aiIndex = 0;
+                }
+            }
+            items.add(aiIndex, "ИИ");
+            options.add(aiIndex, OPTION_XENOGRAM_AI);
+            icons.add(aiIndex, R.drawable.msg_premium_liststar);
         }
 
         if (showWelcomeMessageRevertOption(primaryMessage)) {
