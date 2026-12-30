@@ -28,7 +28,7 @@ public class XenogramSettingsActivity extends UniversalFragment {
 
     private static final int ID_HEADER_TITLE = 1;
     private static final int ID_HIDE_STORIES = 2;
-    private static final int ID_AI_PLACEHOLDER = 3;
+    private static final int ID_AI_SETTINGS = 3;
     private static final int ID_ICON_PICKER = 10;
 
     private AppIconsSelectorCell iconsSelectorCell;
@@ -71,8 +71,16 @@ public class XenogramSettingsActivity extends UniversalFragment {
         items.add(UItem.asShadow("Заголовок и скрытие Stories применяются сразу при возврате на экран чатов."));
 
         items.add(UItem.asHeader("ИИ-модуль"));
-        items.add(UItem.asButton(ID_AI_PLACEHOLDER, "Подключение API (Gemini / OpenRouter)", "Скоро"));
-        items.add(UItem.asShadow("Xenogram · Xe 54 · v0.2"));
+        items.add(UItem.asButton(ID_AI_SETTINGS, "ИИ-ассистент (Gemini / OpenRouter)", XenogramAiConfig.getActiveSummaryLine()));
+        items.add(UItem.asShadow("Xenogram · Xe 54 · v0.3"));
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (listView != null && listView.adapter != null) {
+            listView.adapter.update(true);
+        }
     }
 
     @Override
@@ -88,8 +96,8 @@ public class XenogramSettingsActivity extends UniversalFragment {
             if (listView != null && listView.adapter != null) {
                 listView.adapter.update(true);
             }
-        } else if (item.id == ID_AI_PLACEHOLDER) {
-            BulletinFactory.of(this).createSimpleBulletin(org.telegram.messenger.R.raw.chats_infotip, "ИИ-модуль добавим в следующей сборке").show();
+        } else if (item.id == ID_AI_SETTINGS) {
+            presentFragment(new XenogramAiSettingsActivity());
         }
     }
 
